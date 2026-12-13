@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session
 
 from . import __version__, models  # noqa: F401
 from .config import get_settings
-from .db import Base, engine, get_db
+from .db import Base, add_missing_columns, engine, get_db
 from .models import TrackedLink
 from .providers import PROVIDERS, get_provider
-from .routers import accounts, ai, analytics, auth, inbox, media, playbook, posts, replies, sales, webhooks, workspaces
+from .routers import (accounts, admin, ai, analytics, auth, inbox, keys, mcp, media, playbook, posts, replies, sales,
+                      webhooks, workspaces)
+from .services import platform
 from .services.links import destination_with_utm, record_click
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -27,6 +29,9 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("SECRET_KEY is still the default. Set a long random SECRET_KEY before running in production.")
     # Creates any missing tables. Safe to run on every start.
     Base.metadata.create_all(engine)
+    added = add_missing_columns(engine)
+    if added:
+        logging.getLogger("postwell").info("Added new columns: %s", ", ".join(added))
     if settings.run_scheduler:
         from . import scheduler
         scheduler.start()
@@ -44,7 +49,8 @@ if origins:
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"],
                        allow_headers=["*"])
 
-for r in (auth, workspaces, accounts, media, posts, inbox, replies, ai, analytics, sales, playbook, webhooks):
+for r in (auth, workspaces, accounts, media, posts, inbox, replies, ai, analytics, sales, playbook, webhooks, admin, keys,
+          mcp):
     app.include_router(r.router)
 
 
@@ -54,11 +60,17 @@ def health():
 
 
 @app.get("/api/config")
-def public_config():
+def public_config(db: Session = Depends(get_db)):
+    p = platform.get_all(db)
     return {
         "app_name": settings.app_name,
         "version": __version__,
-        "allow_signup": settings.allow_signup,
+        "allow_signup": p["allow_signup"],
+        "announcement": p["announcement"],
+        "maintenance_mode": p["maintenance_mode"],
+        "maintenance_message": p["maintenance_message"],
+        "support_email": p["support_email"],
+        "mcp_endpoint": f"{settings.base_url}/mcp",
         "public_base_url": settings.base_url,
         "storage": settings.storage_backend,
         "neuro_enabled": bool(settings.neuro_scorer_url),

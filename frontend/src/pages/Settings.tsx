@@ -6,6 +6,7 @@ import { del, get, patch, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { when } from "../lib/format";
 import { Field, PageHeader, Spinner, Toggle, useToast } from "../components/ui";
+import AccessKeys from "../components/AccessKeys";
 
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const WEEK_NAMES: Record<string, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
@@ -206,12 +207,12 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="mb-5 flex flex-wrap gap-1">
-        {[["business", "Business"], ["team", "Team"], ["ai", "AI"], ["account", "My account"], ["activity", "Activity"]].map(([k, l]) => (
+        {[["business", "Business"], ["team", "Team"], ["ai", "AI"], ["account", "My account"], ["keys", "Access keys"], ["activity", "Activity"]].map(([k, l]) => (
           <button key={k} className={clsx("tab", tab === k && "tab-on")} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
       <div className="card p-5">
-        {tab === "business" ? <Business /> : tab === "team" ? <Team /> : tab === "ai" ? <AISettings /> : tab === "account" ? <Account /> : <Activity />}
+        {tab === "business" ? <Business /> : tab === "team" ? <Team /> : tab === "ai" ? <AISettings /> : tab === "account" ? <Account /> : tab === "keys" ? <AccessKeys /> : <Activity />}
       </div>
     </>
   );

@@ -32,6 +32,13 @@ You host it yourself, so your data stays yours and there is no monthly fee.
 - **Video attention check (optional, experimental).** Sends a video through Meta's TRIBE v2
   research model to show where attention is likely to rise and drop. Needs a GPU and is for
   non-commercial use only. See [neuro-scorer/](neuro-scorer/README.md).
+- **Admin console.** For whoever runs the server: users, workspaces, plans, suspensions,
+  every channel and post, failed jobs, sales across all workspaces, CSV exports, sign-up and
+  limit settings, an announcement banner, maintenance mode and a full audit log.
+  See [docs/admin.md](docs/admin.md).
+- **Access keys and AI assistants.** Make a key with read, change or admin rights, then connect
+  any MCP client to the built-in MCP server so it can help run things.
+  See [docs/agent-access.md](docs/agent-access.md).
 - **Demo channel.** Try everything with no keys. It fakes posts, stats, comments and messages.
 
 ## Try it on your computer

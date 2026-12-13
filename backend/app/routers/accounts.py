@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -16,7 +16,7 @@ from ..models import OAuthState, SocialAccount, utcnow
 from ..providers import PROVIDERS, AccountInfo, ProviderError, get_provider
 from ..schemas import AccountOut, AccountUpdate, ConnectIn
 from ..security import encrypt_json
-from ..services import automation
+from ..services import automation, platform
 from ..services.activity import log
 from ..services.sync import sync_account
 
@@ -41,6 +41,10 @@ def save_accounts(db: Session, workspace_id: int, provider_key: str, infos: list
                                                     SocialAccount.provider == provider_key,
                                                     SocialAccount.external_id == info.external_id))
         if not acc:
+            limit = platform.get(db, "max_channels_per_workspace")
+            count = db.scalar(select(func.count(SocialAccount.id)).where(SocialAccount.workspace_id == workspace_id))
+            if limit and count >= limit:
+                raise HTTPException(403, f"This workspace can connect up to {limit} channels. Ask the platform admin for more.")
             acc = SocialAccount(workspace_id=workspace_id, provider=provider_key, external_id=info.external_id)
             db.add(acc)
         acc.name, acc.handle, acc.avatar_url = info.name, info.handle, info.avatar_url

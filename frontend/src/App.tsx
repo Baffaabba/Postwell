@@ -14,6 +14,7 @@ import Sales from "./pages/Sales";
 import Studio from "./pages/Studio";
 import Channels from "./pages/Channels";
 import SettingsPage from "./pages/Settings";
+import Admin from "./pages/Admin";
 
 export default function App() {
   const { session, loading } = useAuth();
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="studio" element={<Studio />} />
         <Route path="channels" element={<Channels />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="admin" element={session?.user.is_superadmin ? <Admin /> : <Navigate to="/" />} />
       </Route>
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>

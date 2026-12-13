@@ -61,3 +61,36 @@ def get_db() -> Iterator[Session]:
         yield db
     finally:
         db.close()
+
+
+def add_missing_columns(engine) -> list[str]:
+    """Adds columns that newer versions put on existing tables.
+
+    create_all() makes new tables but leaves old ones alone. This fills the gap for simple
+    additions, so an upgrade needs no manual step. It never drops or changes a column.
+    """
+    from sqlalchemy import inspect, text
+
+    added = []
+    insp = inspect(engine)
+    existing_tables = set(insp.get_table_names())
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have or col.primary_key:
+                    continue
+                coltype = col.type.compile(dialect=engine.dialect)
+                default = ""
+                d = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                if isinstance(d, bool):
+                    default = " DEFAULT " + (("TRUE" if d else "FALSE") if engine.dialect.name == "postgresql" else str(int(d)))
+                elif isinstance(d, (int, float)):
+                    default = f" DEFAULT {d}"
+                elif isinstance(d, str):
+                    default = " DEFAULT '" + d.replace("'", "''") + "'"
+                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {coltype}{default}'))
+                added.append(f"{table.name}.{col.name}")
+    return added

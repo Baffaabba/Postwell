@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import AccountMetric, PostMetric, PostTarget, SocialAccount, utcnow
+from ..models import AccountMetric, PostMetric, PostTarget, SocialAccount, Workspace, utcnow
 from ..providers import ProviderError
 from . import automation
 from .channels import connection_for, mark_error, save_connection
@@ -58,8 +58,8 @@ def sync_due(db: Session) -> int:
     s = get_settings()
     cutoff = utcnow() - timedelta(minutes=s.sync_interval_minutes)
     demo_cutoff = utcnow() - timedelta(minutes=1)
-    accounts = db.scalars(select(SocialAccount).where(
-        SocialAccount.is_active.is_(True),
+    accounts = db.scalars(select(SocialAccount).join(Workspace, Workspace.id == SocialAccount.workspace_id).where(
+        SocialAccount.is_active.is_(True), Workspace.is_suspended.is_(False),
         or_(SocialAccount.last_synced_at.is_(None), SocialAccount.last_synced_at <= cutoff,
             (SocialAccount.provider == "demo") & (SocialAccount.last_synced_at <= demo_cutoff)))
         .limit(25)).all()

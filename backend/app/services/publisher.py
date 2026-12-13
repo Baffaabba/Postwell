@@ -114,7 +114,8 @@ def publish_post(db: Session, post: Post) -> Post:
 
 def publish_due(db: Session, now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
-    ids = db.scalars(select(Post.id).where(Post.status == "scheduled", Post.scheduled_at <= now)
+    ids = db.scalars(select(Post.id).join(Workspace, Workspace.id == Post.workspace_id)
+                     .where(Post.status == "scheduled", Post.scheduled_at <= now, Workspace.is_suspended.is_(False))
                      .order_by(Post.scheduled_at).limit(20)).all()
     for pid in ids:
         post = db.get(Post, pid)

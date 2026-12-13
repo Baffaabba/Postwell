@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 import threading
 import time
 
@@ -17,13 +18,20 @@ _stop = threading.Event()
 LOCK_ID = 74_8352  # any number; keeps two servers from running the loop at once on Postgres
 
 
+# Shown on the admin System page.
+STATUS: dict = {"last_tick": None, "last_error": "", "last_error_at": None, "ticks": 0}
+
+
 def run_once() -> None:
     db = SessionLocal()
     try:
         publish_due(db)
         sync_due(db)
-    except Exception:
+        STATUS["last_tick"] = datetime.now(timezone.utc)
+        STATUS["ticks"] += 1
+    except Exception as exc:
         logger.exception("scheduler tick failed")
+        STATUS["last_error"], STATUS["last_error_at"] = str(exc)[:500], datetime.now(timezone.utc)
         db.rollback()
     finally:
         db.close()

@@ -19,6 +19,7 @@ from ..schemas import (
     WorkspaceUpdate,
 )
 from ..security import random_token
+from ..services import platform
 from ..services.activity import log
 from .auth import create_workspace
 
@@ -27,6 +28,10 @@ router = APIRouter(prefix="/api", tags=["workspaces"])
 
 @router.post("/workspaces", response_model=WorkspaceBrief)
 def new_workspace(data: WorkspaceIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    limit = platform.get(db, "max_workspaces_per_user")
+    owned = db.scalar(select(func.count(Membership.id)).where(Membership.user_id == user.id, Membership.role == "owner"))
+    if limit and owned >= limit and not user.is_superadmin:
+        raise HTTPException(403, f"You can own up to {limit} workspaces on this server.")
     ws = create_workspace(db, user, data.name, data.timezone, data.currency)
     db.commit()
     return WorkspaceBrief(id=ws.id, name=ws.name, slug=ws.slug, role="owner")

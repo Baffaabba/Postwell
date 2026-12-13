@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-  LayoutDashboard, PenSquare, CalendarDays, Inbox, Bot, BarChart3, ShoppingBag, Sparkles, Plug, Settings, LogOut, Menu, Plus,
+  LayoutDashboard, PenSquare, CalendarDays, Inbox, Bot, BarChart3, ShoppingBag, Sparkles, Plug, Settings, LogOut, Menu, Plus, ShieldCheck,
 } from "lucide-react";
 import clsx from "clsx";
 import { useAuth } from "../lib/auth";
@@ -31,6 +31,8 @@ export default function Layout() {
   const [wsName, setWsName] = useState("");
   const counts = useQuery({ queryKey: ["inbox-counts"], queryFn: () => get("/api/inbox/counts"), refetchInterval: 30000 });
   const openCount = (counts.data?.open || 0) + (counts.data?.pending_approval || 0);
+  const config = useQuery({ queryKey: ["config"], queryFn: () => get("/api/config"), refetchInterval: 120000 });
+  const nav_items = session?.user.is_superadmin ? [...NAV, { to: "/admin", label: "Admin console", icon: ShieldCheck }] : NAV;
 
   const createWs = async () => {
     try {
@@ -58,7 +60,7 @@ export default function Layout() {
           <button className="btn-light px-2" title="New workspace" onClick={() => setNewWs(true)}><Plus className="h-4 w-4" /></button>
         </div>
         <nav className="flex flex-col gap-0.5">
-          {NAV.map(({ to, label, icon: Icon, end, badge }) => (
+          {nav_items.map(({ to, label, icon: Icon, end, badge }: any) => (
             <NavLink key={to} to={to} end={end} onClick={() => setOpen(false)}
               className={({ isActive }) => clsx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium",
                 isActive ? "bg-brand-50 text-brand-700" : "text-stone-700 hover:bg-stone-100")}>
@@ -81,6 +83,12 @@ export default function Layout() {
           <button className="btn-ghost p-1" onClick={() => setOpen(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
           <span className="font-semibold">{workspace?.name}</span>
         </div>
+        {config.data?.maintenance_mode && (
+          <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">{config.data.maintenance_message}</div>
+        )}
+        {config.data?.announcement && (
+          <div className="bg-brand-50 px-4 py-2 text-center text-sm text-brand-900">{config.data.announcement}</div>
+        )}
         <div className="mx-auto max-w-7xl p-4 md:p-8"><Outlet /></div>
       </main>
       <Modal open={newWs} onClose={() => setNewWs(false)} title="New workspace">

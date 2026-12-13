@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -10,6 +11,7 @@ from ..deps import get_current_user
 from ..models import Invitation, Membership, User, Workspace
 from ..schemas import LoginIn, MeUpdate, SignupIn, TokenOut, UserOut, WorkspaceBrief
 from ..security import create_access_token, hash_password, random_token, verify_password
+from ..services import platform
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -23,10 +25,10 @@ def unique_slug(db: Session, name: str) -> str:
     return slug
 
 
-def create_workspace(db: Session, user: User, name: str, timezone: str = "Africa/Lagos",
+def create_workspace(db: Session, user: User, name: str, tz: str = "Africa/Lagos",
                      currency: str = "NGN") -> Workspace:
-    ws = Workspace(name=name.strip() or "My business", slug=unique_slug(db, name), timezone=timezone,
-                   currency=currency)
+    ws = Workspace(name=name.strip() or "My business", slug=unique_slug(db, name), timezone=tz,
+                   currency=currency, plan=platform.get(db, "default_plan"))
     db.add(ws)
     db.flush()
     db.add(Membership(user_id=user.id, workspace_id=ws.id, role="owner"))
@@ -54,12 +56,17 @@ def signup(data: SignupIn, db: Session = Depends(get_db)):
                                                     Invitation.accepted.is_(False)))
         if not invite:
             raise HTTPException(400, "This invite link is not valid any more")
-    if not first_user and not invite and not get_settings().allow_signup:
-        raise HTTPException(403, "Sign up is closed on this server. Ask an admin for an invite.")
     email = data.email.lower()
+    admins = get_settings().admin_email_list
+    rules = platform.get_all(db)
+    if not first_user and not invite and email not in admins:
+        if not rules["allow_signup"]:
+            raise HTTPException(403, "Sign up is closed on this server. Ask an admin for an invite.")
+        domains = [d.lower().lstrip("@") for d in rules["signup_domains"] if d]
+        if domains and email.rsplit("@", 1)[-1] not in domains:
+            raise HTTPException(403, "Sign up on this server is limited to some email addresses.")
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(400, "An account with this email already exists")
-    admins = get_settings().admin_email_list
     make_admin = email in admins if admins else first_user
     user = User(email=email, name=data.name.strip(), password_hash=hash_password(data.password),
                 is_superadmin=make_admin)
@@ -79,6 +86,8 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == data.email.lower()))
     if not user or not verify_password(data.password, user.password_hash) or not user.is_active:
         raise HTTPException(401, "Wrong email or password")
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
     return token_response(db, user)
 
 

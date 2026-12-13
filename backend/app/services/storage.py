@@ -16,15 +16,22 @@ def _key(workspace_id: int, filename: str) -> str:
     return f"ws{workspace_id}/{datetime.utcnow():%Y/%m}/{uuid.uuid4().hex}{ext}"
 
 
+def _s3_client():
+    import boto3
+    from botocore.config import Config
+
+    s = get_settings()
+    return boto3.client("s3", endpoint_url=s.s3_endpoint_url or None, aws_access_key_id=s.s3_access_key,
+                        aws_secret_access_key=s.s3_secret_key, region_name=s.s3_region,
+                        config=Config(s3={"addressing_style": s.s3_addressing_style or "auto"}))
+
+
 def save(workspace_id: int, filename: str, content_type: str, data: bytes) -> tuple[str, str]:
     """Store bytes and return (storage_key, public_url)."""
     s = get_settings()
     key = _key(workspace_id, filename)
     if s.storage_backend == "s3":
-        import boto3
-
-        client = boto3.client("s3", endpoint_url=s.s3_endpoint_url or None, aws_access_key_id=s.s3_access_key,
-                              aws_secret_access_key=s.s3_secret_key, region_name=s.s3_region)
+        client = _s3_client()
         client.put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type)
         base = s.s3_public_base_url.rstrip("/") or f"{s.s3_endpoint_url.rstrip('/')}/{s.s3_bucket}"
         return key, f"{base}/{key}"
@@ -45,11 +52,7 @@ def local_path(storage_key: str) -> str | None:
 def delete(storage_key: str) -> None:
     s = get_settings()
     if s.storage_backend == "s3":
-        import boto3
-
-        boto3.client("s3", endpoint_url=s.s3_endpoint_url or None, aws_access_key_id=s.s3_access_key,
-                     aws_secret_access_key=s.s3_secret_key, region_name=s.s3_region
-                     ).delete_object(Bucket=s.s3_bucket, Key=storage_key)
+        _s3_client().delete_object(Bucket=s.s3_bucket, Key=storage_key)
         return
     p = s.media_path / storage_key
     if p.exists():

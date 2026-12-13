@@ -59,8 +59,10 @@ def signup(data: SignupIn, db: Session = Depends(get_db)):
     email = data.email.lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(400, "An account with this email already exists")
+    admins = get_settings().admin_email_list
+    make_admin = email in admins if admins else first_user
     user = User(email=email, name=data.name.strip(), password_hash=hash_password(data.password),
-                is_superadmin=first_user)
+                is_superadmin=make_admin)
     db.add(user)
     db.flush()
     if invite:

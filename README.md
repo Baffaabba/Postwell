@@ -69,7 +69,7 @@ docker compose up -d               # open http://localhost:8000
 ## Put it online for free
 
 [docs/hosting.md](docs/hosting.md) walks through a setup that costs nothing to start:
-Render (web server), Neon (Postgres database) and Cloudflare R2 (photos and videos).
+Render (web server) and Supabase (Postgres database plus storage for photos and videos).
 
 ## Connect real accounts
 

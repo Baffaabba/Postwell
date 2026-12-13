@@ -6,43 +6,49 @@ before you sign up. You open every account yourself.
 | Part | Service | Why |
 | --- | --- | --- |
 | Web server | [Render](https://render.com) free web service | Runs the Docker image straight from GitHub |
-| Database | [Neon](https://neon.tech) free Postgres | Your data survives restarts |
-| Photos and videos | [Cloudflare R2](https://developers.cloudflare.com/r2/) | Free storage tier and no download fees |
+| Database and files | [Supabase](https://supabase.com) free project | Postgres for your data plus storage for photos and videos, in one account |
 
-Other good options: Koyeb or Fly.io for the server, Supabase for Postgres, Backblaze B2 for files.
-If you have a small VPS (from about $4 a month), `docker compose up -d` runs everything on it,
-database included, and never sleeps.
+That is two accounts in total. Other good options: Neon for Postgres, Cloudflare R2 or Backblaze
+B2 for files, Koyeb or Fly.io for the server. If you have a small VPS (from about $4 a month),
+`docker compose up -d` runs everything on it, database included, and never sleeps.
 
-## 1. Database (Neon)
+## 1. Supabase project
 
-1. Create a project. Pick the region closest to your customers.
-2. Copy the connection string. It looks like
-   `postgresql://user:password@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=require`.
+1. Sign up at supabase.com (signing in with GitHub is quickest) and create a project named
+   `postwell`. Pick the region closest to your customers. For Nigeria, a Europe region is a good
+   choice. Save the database password somewhere safe.
+2. Click **Connect** at the top of the project, choose **Session pooler**, and copy the
+   connection string. Put your database password in place of `[YOUR-PASSWORD]`. This is your
+   `DATABASE_URL`.
+3. Open **Storage**, create a bucket named `postwell-media` and make it **Public**.
+   Instagram, Threads and TikTok fetch your photos and videos from a public link, which is why
+   the bucket must be public.
+4. Open **Storage > Settings** (S3 connection). Copy the **Endpoint** and the **Region**, then
+   create an access key and copy the access key ID and the secret.
 
-## 2. File storage (Cloudflare R2)
+Your file values are:
 
-1. In Cloudflare, open R2 and create a bucket, for example `postwell-media`.
-2. In the bucket settings, turn on public access (the r2.dev address is fine to start). Copy the
-   public address, for example `https://pub-xxxx.r2.dev`.
-3. Create an R2 API token with read and write access to that bucket. Copy the access key, the
-   secret key and the S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`).
+- `S3_BUCKET`: `postwell-media`
+- `S3_ENDPOINT_URL`: the endpoint, like `https://<project-ref>.supabase.co/storage/v1/s3`
+- `S3_REGION`: the region shown there, like `eu-central-1`
+- `S3_ACCESS_KEY` and `S3_SECRET_KEY`: the key you created
+- `S3_PUBLIC_BASE_URL`: `https://<project-ref>.supabase.co/storage/v1/object/public/postwell-media`
 
-Instagram, Threads and TikTok fetch your photos and videos from a public link, which is why the
-files must be public.
+## 2. Web server (Render)
 
-## 3. Web server (Render)
-
-1. Push this repo to your GitHub (fork it or use your own copy).
-2. In Render, choose **New > Blueprint** and pick the repo. Render reads `render.yaml`.
+1. Sign up at render.com with GitHub and let it see your Postwell repo.
+2. Choose **New > Blueprint** and pick the repo. Render reads `render.yaml`.
 3. Fill in the values it asks for:
-   - `DATABASE_URL`: the Neon connection string
-   - `PUBLIC_BASE_URL`: your Render address, for example `https://postwell-abcd.onrender.com`
-     (you can fill it in after the first deploy and redeploy)
-   - `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PUBLIC_BASE_URL`: from R2
-4. Deploy. When it is live, open the address and create your account. The first account is the
-   server admin.
-5. In **Settings > Environment** on Render, set `ALLOW_SIGNUP=false` once your team has joined.
-   You can still invite people from **Settings > Team** in Postwell.
+   - `DATABASE_URL`: from Supabase
+   - `ADMIN_EMAILS`: your own email. That account becomes the platform admin when you sign up.
+   - `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
+     `S3_PUBLIC_BASE_URL`: from Supabase
+   - `PUBLIC_BASE_URL` can stay empty. Render tells Postwell its own address. Fill it in only if
+     you add your own domain later.
+4. Deploy. When it is live, open the address and sign up with the email you put in
+   `ADMIN_EMAILS`. You will see **Admin** in the side menu.
+5. When your team has joined, turn off open sign up in **Admin > Settings**. You can still invite
+   people from **Settings > Team**.
 
 `SECRET_KEY` is made for you. Never change it after you connect channels, because saved tokens
 are locked with it.
@@ -57,6 +63,10 @@ scheduled posts wait and new messages are not pulled. Two fixes:
 - Or move to a paid plan or a small VPS when you start relying on scheduling.
 
 Webhooks from Meta and Paystack wake the server up, so messages still arrive, just a little later.
+
+Supabase pauses a free project after about a week with no activity. A running Postwell server
+talks to the database all the time, so this only happens if the server is off for a long time.
+You can resume a paused project from the Supabase dashboard.
 
 ## 4. Turn on AI (optional)
 
@@ -75,7 +85,8 @@ version changes existing tables, its release notes will say what to run.
 
 ## Backups
 
-Neon keeps a short history on the free plan. For your own copy, run this from time to time:
+Supabase's free plan has no automatic backups you can download. For your own copy, run this from
+time to time:
 
 ```bash
 pg_dump "$DATABASE_URL" > postwell-backup.sql

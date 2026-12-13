@@ -12,12 +12,17 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-in-production-please-use-a-long-random-string"
     database_url: str = "sqlite:///./postwell.db"
     # Public URL of this server, used for OAuth callbacks, media links and short links.
-    public_base_url: str = "http://localhost:8000"
+    public_base_url: str = ""
+    # Render fills this in by itself, so PUBLIC_BASE_URL can stay empty there.
+    render_external_url: str = ""
     # Where the browser app lives. Same as public_base_url when the API serves the app.
     frontend_url: str = ""
     cors_origins: str = "http://localhost:5173"
     access_token_minutes: int = 60 * 24 * 7
     allow_signup: bool = True
+    # Comma separated emails that become platform admins when they sign up.
+    # When empty, the very first account on the server becomes the admin.
+    admin_emails: str = ""
 
     # Background jobs inside the web process (good for one free server).
     run_scheduler: bool = True
@@ -34,6 +39,8 @@ class Settings(BaseSettings):
     s3_secret_key: str = ""
     s3_region: str = "auto"
     s3_public_base_url: str = ""
+    # "path" works with Supabase Storage, Cloudflare R2 and MinIO.
+    s3_addressing_style: str = "path"
 
     # Default AI settings. Each workspace can override these in Settings > AI.
     ai_base_url: str = ""
@@ -68,11 +75,15 @@ class Settings(BaseSettings):
 
     @property
     def app_url(self) -> str:
-        return (self.frontend_url or self.public_base_url).rstrip("/")
+        return (self.frontend_url or self.base_url).rstrip("/")
 
     @property
     def base_url(self) -> str:
-        return self.public_base_url.rstrip("/")
+        return (self.public_base_url or self.render_external_url or "http://localhost:8000").rstrip("/")
+
+    @property
+    def admin_email_list(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
     @property
     def media_path(self) -> Path:

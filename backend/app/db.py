@@ -41,6 +41,13 @@ def _make_engine(url: str):
     kwargs: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        # Works with poolers such as Supabase's transaction pooler, which can't keep prepared statements.
+        kwargs["connect_args"] = {"prepare_threshold": None}
+        if get_settings().on_vercel:
+            # Each serverless instance is short lived, so don't hold connections open.
+            from sqlalchemy.pool import NullPool
+            kwargs = {"poolclass": NullPool, "connect_args": kwargs["connect_args"]}
     eng = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
         @event.listens_for(eng, "connect")

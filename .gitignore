@@ -22,3 +22,6 @@ cache/
 .DS_Store
 .idea/
 .vscode/
+
+# Vercel
+.vercel/

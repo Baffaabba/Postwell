@@ -33,8 +33,7 @@ def save(workspace_id: int, filename: str, content_type: str, data: bytes) -> tu
     if s.storage_backend == "s3":
         client = _s3_client()
         client.put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type)
-        base = s.s3_public_base_url.rstrip("/") or f"{s.s3_endpoint_url.rstrip('/')}/{s.s3_bucket}"
-        return key, f"{base}/{key}"
+        return key, _public_url(key)
     path = s.media_path / key
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -57,3 +56,33 @@ def delete(storage_key: str) -> None:
     p = s.media_path / storage_key
     if p.exists():
         p.unlink()
+
+
+def direct_upload_enabled() -> bool:
+    s = get_settings()
+    return s.storage_backend == "s3" and bool(s.s3_bucket)
+
+
+def _public_url(key: str) -> str:
+    s = get_settings()
+    base = s.s3_public_base_url.rstrip("/") or f"{s.s3_endpoint_url.rstrip('/')}/{s.s3_bucket}"
+    return f"{base}/{key}"
+
+
+def presign_upload(workspace_id: int, filename: str, content_type: str, expires: int = 900) -> dict:
+    """A short-lived link the browser can PUT a file to, so big videos skip the server."""
+    s = get_settings()
+    key = _key(workspace_id, filename)
+    url = _s3_client().generate_presigned_url(
+        "put_object", Params={"Bucket": s.s3_bucket, "Key": key, "ContentType": content_type}, ExpiresIn=expires)
+    return {"key": key, "upload_url": url, "public_url": _public_url(key), "content_type": content_type}
+
+
+def uploaded_size(storage_key: str) -> int | None:
+    """Size of a file the browser uploaded, or None if it is not there."""
+    s = get_settings()
+    try:
+        head = _s3_client().head_object(Bucket=s.s3_bucket, Key=storage_key)
+    except Exception:
+        return None
+    return int(head.get("ContentLength") or 0)

@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     public_base_url: str = ""
     # Render fills this in by itself, so PUBLIC_BASE_URL can stay empty there.
     render_external_url: str = ""
+    # Set by Vercel on its servers.
+    vercel: str = ""
+    vercel_project_production_url: str = ""
+    # Secret for /api/cron/run, the address a timer calls to publish due posts on serverless hosts.
+    cron_secret: str = ""
     # Where the browser app lives. Same as public_base_url when the API serves the app.
     frontend_url: str = ""
     cors_origins: str = "http://localhost:5173"
@@ -79,7 +84,12 @@ class Settings(BaseSettings):
 
     @property
     def base_url(self) -> str:
-        return (self.public_base_url or self.render_external_url or "http://localhost:8000").rstrip("/")
+        vercel = f"https://{self.vercel_project_production_url}" if self.vercel_project_production_url else ""
+        return (self.public_base_url or self.render_external_url or vercel or "http://localhost:8000").rstrip("/")
+
+    @property
+    def on_vercel(self) -> bool:
+        return self.vercel == "1"
 
     @property
     def admin_email_list(self) -> set[str]:
@@ -87,7 +97,8 @@ class Settings(BaseSettings):
 
     @property
     def media_path(self) -> Path:
-        p = Path(self.media_dir)
+        # Serverless hosts only allow writing under /tmp. Use S3 storage there to keep files.
+        p = Path("/tmp/postwell-media") if self.on_vercel else Path(self.media_dir)
         p.mkdir(parents=True, exist_ok=True)
         return p
 

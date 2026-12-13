@@ -118,8 +118,9 @@ def system(db: Session = Depends(get_db), _: User = Depends(superadmin)):
         "public_url": s.base_url,
         "database": {"kind": engine.dialect.name, "ok": db_ok},
         "storage": s.storage_backend,
-        "scheduler": {"enabled": s.run_scheduler, "interval_seconds": s.scheduler_interval_seconds,
-                      **{k: v for k, v in scheduler.STATUS.items()}},
+        "host": "vercel" if s.on_vercel else "server",
+        "scheduler": {"enabled": s.run_scheduler and not s.on_vercel, "interval_seconds": s.scheduler_interval_seconds,
+                      "cron": bool(s.cron_secret), **scheduler.saved_status()},
         "default_ai": bool(s.ai_base_url and s.ai_model),
         "workspaces_with_ai": db.scalar(select(func.count()).select_from(AISettings).where(AISettings.enabled.is_(True))),
         "neuro_scorer": bool(s.neuro_scorer_url),
@@ -130,14 +131,13 @@ def system(db: Session = Depends(get_db), _: User = Depends(superadmin)):
 
 
 @router.post("/system/run-jobs")
-def run_jobs(request: Request, background: BackgroundTasks, db: Session = Depends(get_db),
-             me: User = Depends(superadmin)):
+def run_jobs(request: Request, db: Session = Depends(get_db), me: User = Depends(superadmin)):
     from .. import scheduler
 
-    background.add_task(scheduler.run_once)
     _audit(db, request, me, "system.run_jobs")
     db.commit()
-    return {"ok": True, "message": "Publishing and syncing started"}
+    result = scheduler.run_locked("admin")
+    return {"ok": True, **result}
 
 
 # ------------------------------------------------------------------ settings

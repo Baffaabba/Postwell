@@ -53,3 +53,24 @@ export async function download(path: string, filename: string) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+/** Upload a photo or video. With S3 storage the file goes straight to the bucket, so big videos work on any host. */
+export async function uploadMedia<T = any>(file: File, direct: boolean): Promise<T> {
+  const type = file.type || "application/octet-stream";
+  if (direct) {
+    try {
+      const start = await post<{ key: string; upload_url: string }>("/api/media/upload-url",
+        { filename: file.name, content_type: type, size: file.size });
+      const res = await fetch(start.upload_url, { method: "PUT", headers: { "Content-Type": type }, body: file });
+      if (!res.ok) throw new Error(`Storage refused the file (${res.status})`);
+      return await post<T>("/api/media/complete", { key: start.key, filename: file.name, content_type: type });
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      // The bucket may not allow uploads from the browser yet (CORS). Small files can still go through the server.
+      if (file.size > 4 * 1024 * 1024) throw new Error(`${(e as Error).message}. Check the bucket's CORS settings (see docs/hosting.md).`);
+    }
+  }
+  const form = new FormData();
+  form.append("file", file);
+  return api<T>("/api/media", { method: "POST", form });
+}

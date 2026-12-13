@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image as ImageIcon, Sparkles, Send, Clock, Save, Trash2, Wand2, Check, X } from "lucide-react";
 import clsx from "clsx";
-import { api, get, post, put } from "../lib/api";
+import { get, post, put, uploadMedia } from "../lib/api";
 import { toLocalInput } from "../lib/format";
 import type { Account, Media, Post, Provider } from "../lib/types";
 import { PageHeader, Spinner, Toggle, useToast } from "../components/ui";
@@ -121,13 +121,12 @@ export default function Compose() {
   const active = (accounts.data || []).filter((a) => a.is_active && pmap[a.provider]?.can_publish !== false);
   const firstPlatform = (accounts.data || []).find((a) => a.id === selected[0])?.provider || "general";
 
+  const config = useQuery({ queryKey: ["config"], queryFn: () => get("/api/config") });
   const upload = async (files: FileList | null) => {
     if (!files) return;
     setBusy("upload");
     for (const f of Array.from(files)) {
-      const form = new FormData();
-      form.append("file", f);
-      try { const r = await api<Media>("/api/media", { method: "POST", form }); setMedia((m) => [...m, r]); }
+      try { const r = await uploadMedia<Media>(f, !!config.data?.direct_upload); setMedia((m) => [...m, r]); }
       catch (e: any) { toast(e.message, true); }
     }
     qc.invalidateQueries({ queryKey: ["media"] });

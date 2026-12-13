@@ -1,0 +1,28 @@
+name: Run scheduled jobs
+
+# Vercel's free plan only runs its own timer once a day. This calls the
+# site every 10 minutes so posts go out on time and new messages come in.
+# Add two repository secrets to turn it on: POSTWELL_URL and CRON_SECRET.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Call the site
+        env:
+          POSTWELL_URL: ${{ secrets.POSTWELL_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$POSTWELL_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "POSTWELL_URL or CRON_SECRET is not set, nothing to do."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 300 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${POSTWELL_URL%/}/api/cron/run"

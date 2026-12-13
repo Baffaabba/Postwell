@@ -523,10 +523,13 @@ function System() {
       </div>
       <div className="card p-4">
         <h3 className="mb-2 font-semibold">Background jobs</h3>
-        <Row k="Running" v={d.scheduler.enabled ? `every ${d.scheduler.interval_seconds} seconds` : "off"} bad={!d.scheduler.enabled} />
-        <Row k="Last run" v={when(d.scheduler.last_tick) || "not yet"} /><Row k="Runs since start" v={d.scheduler.ticks} />
+        <Row k="Host" v={d.host === "vercel" ? "Vercel" : "Own server"} />
+        <Row k="Running" v={d.scheduler.enabled ? `every ${d.scheduler.interval_seconds} seconds` : d.scheduler.cron ? "by the timer (cron)" : "off"}
+          bad={!d.scheduler.enabled && !d.scheduler.cron} />
+        <Row k="Last run" v={when(d.scheduler.last_tick) || "not yet"} />
+        <Row k="Started by" v={d.scheduler.source || "not yet"} />
         <Row k="Last error" v={d.scheduler.last_error ? `${d.scheduler.last_error} (${when(d.scheduler.last_error_at)})` : "none"} bad={!!d.scheduler.last_error} />
-        <button className="btn-light mt-3" onClick={() => act(() => post("/api/admin/system/run-jobs"), "Publishing and syncing started")}><RefreshCw className="h-4 w-4" /> Run now</button>
+        <button className="btn-light mt-3" onClick={() => act(() => post("/api/admin/system/run-jobs"), "Publishing and syncing done")}><RefreshCw className="h-4 w-4" /> Run now</button>
         <h3 className="mb-2 mt-5 font-semibold">Platform app keys</h3>
         {Object.entries(d.platform_keys).map(([k, v]) => <Row key={k} k={k.replace("_", " and ")} v={v ? "set" : "not set"} />)}
       </div>

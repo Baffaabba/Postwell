@@ -22,19 +22,67 @@ LOCK_ID = 74_8352  # any number; keeps two servers from running the loop at once
 STATUS: dict = {"last_tick": None, "last_error": "", "last_error_at": None, "ticks": 0}
 
 
-def run_once() -> None:
+def _save_status(source: str) -> None:
+    """Keep the last run in the database too, so the admin page sees it on serverless hosts."""
+    from .models import PlatformSetting
+
     db = SessionLocal()
     try:
-        publish_due(db)
-        sync_due(db)
+        value = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in STATUS.items()}
+        value["source"] = source
+        row = db.get(PlatformSetting, "_job_status")
+        if row is None:
+            db.add(PlatformSetting(key="_job_status", value=value))
+        else:
+            row.value = value
+        db.commit()
+    except Exception:  # pragma: no cover - never let status keeping break a run
+        db.rollback()
+    finally:
+        db.close()
+
+
+def saved_status() -> dict:
+    from .models import PlatformSetting
+
+    db = SessionLocal()
+    try:
+        row = db.get(PlatformSetting, "_job_status")
+        return dict(row.value) if row else {}
+    finally:
+        db.close()
+
+
+def run_once(source: str = "background") -> dict:
+    db = SessionLocal()
+    result = {"published": 0, "synced": 0, "error": ""}
+    try:
+        result["published"] = publish_due(db) or 0
+        result["synced"] = sync_due(db) or 0
         STATUS["last_tick"] = datetime.now(timezone.utc)
         STATUS["ticks"] += 1
     except Exception as exc:
         logger.exception("scheduler tick failed")
         STATUS["last_error"], STATUS["last_error_at"] = str(exc)[:500], datetime.now(timezone.utc)
+        result["error"] = str(exc)[:500]
         db.rollback()
     finally:
         db.close()
+    _save_status(source)
+    return result
+
+
+def run_locked(source: str) -> dict:
+    """Run once, unless another server is already running the jobs (Postgres only)."""
+    if engine.dialect.name != "postgresql":
+        return run_once(source)
+    with engine.connect() as conn:
+        if not conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK_ID + 1}).scalar():
+            return {"skipped": "another run is in progress"}
+        try:
+            return run_once(source)
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_ID + 1})
 
 
 def _loop(interval: int) -> None:

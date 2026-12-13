@@ -16,7 +16,7 @@ from .models import TrackedLink
 from .providers import PROVIDERS, get_provider
 from .routers import (accounts, admin, ai, analytics, auth, inbox, keys, mcp, media, playbook, posts, replies, sales,
                       webhooks, workspaces)
-from .services import platform
+from .services import platform, storage
 from .services.links import destination_with_utm, record_click
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -32,11 +32,13 @@ async def lifespan(app: FastAPI):
     added = add_missing_columns(engine)
     if added:
         logging.getLogger("postwell").info("Added new columns: %s", ", ".join(added))
-    if settings.run_scheduler:
+    # Serverless hosts stop the process between requests, so a timer calls /api/cron/run there instead.
+    background_jobs = settings.run_scheduler and not settings.on_vercel
+    if background_jobs:
         from . import scheduler
         scheduler.start()
     yield
-    if settings.run_scheduler:
+    if background_jobs:
         from . import scheduler
         scheduler.stop()
 
@@ -71,6 +73,8 @@ def public_config(db: Session = Depends(get_db)):
         "maintenance_message": p["maintenance_message"],
         "support_email": p["support_email"],
         "mcp_endpoint": f"{settings.base_url}/mcp",
+        "direct_upload": storage.direct_upload_enabled(),
+        "max_upload_mb": settings.max_upload_mb,
         "public_base_url": settings.base_url,
         "storage": settings.storage_backend,
         "neuro_enabled": bool(settings.neuro_scorer_url),
@@ -78,6 +82,21 @@ def public_config(db: Session = Depends(get_db)):
                      "paystack": f"{settings.base_url}/api/webhooks/paystack"},
         "oauth_redirects": {k: get_provider(k).redirect_uri for k in PROVIDERS if get_provider(k).auth == "oauth"},
     }
+
+
+@app.api_route("/api/cron/run", methods=["GET", "POST"], include_in_schema=False)
+def cron_run(request: Request):
+    """Publish due posts and pull new messages. Called by a timer on hosts without a background process."""
+    import hmac
+
+    from . import scheduler
+
+    if not settings.cron_secret:
+        raise HTTPException(404, "Not found")
+    given = request.headers.get("authorization", "")
+    if not hmac.compare_digest(given.encode(), f"Bearer {settings.cron_secret}".encode()):
+        raise HTTPException(401, "Wrong cron secret")
+    return {"ok": True, **scheduler.run_locked("cron")}
 
 
 @app.get("/l/{slug}")

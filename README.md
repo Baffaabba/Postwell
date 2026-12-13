@@ -76,7 +76,8 @@ docker compose up -d               # open http://localhost:8000
 ## Put it online for free
 
 [docs/hosting.md](docs/hosting.md) walks through a setup that costs nothing to start:
-Render (web server) and Supabase (Postgres database plus storage for photos and videos).
+Vercel (web app), Supabase (Postgres database plus storage for photos and videos) and a
+GitHub Actions timer for scheduled posts. Render and Docker on a VPS work too.
 
 ## Connect real accounts
 

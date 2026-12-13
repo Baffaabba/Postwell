@@ -1,0 +1,55 @@
+# Run everything on one machine: docker compose up -d
+# Then open http://localhost:8000 and create your account.
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://postwell:postwell@db:5432/postwell
+      MEDIA_DIR: /app/media
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postwell
+      POSTGRES_PASSWORD: postwell
+      POSTGRES_DB: postwell
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postwell"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Optional: the video attention check. Needs an NVIDIA GPU.
+  # Start with: docker compose --profile neuro up -d
+  # and set NEURO_SCORER_URL=http://neuro:8100 in .env
+  neuro:
+    build: ./neuro-scorer
+    profiles: ["neuro"]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - neurocache:/srv/cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  media:
+  pgdata:
+  neurocache:

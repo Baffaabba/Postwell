@@ -1,0 +1,11 @@
+.git
+.venv
+**/node_modules
+**/__pycache__
+frontend/dist
+backend/static
+backend/media
+backend/*.db
+backend/.env
+.env
+neuro-scorer
